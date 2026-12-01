@@ -1,6 +1,8 @@
 package com.jormandelgado.jorcam
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
@@ -10,7 +12,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.net.URL
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -18,13 +23,15 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Modo "conectar con la computadora". La app hace lo mismo que la página del teléfono de JorCam de PC:
- *  - le dice a la PC qué cámaras tiene;
+ *  - le dice a la PC qué cámaras tiene (y por dónde se conectó y con qué latencia);
  *  - escucha sus órdenes (abrir una cámara, grabar, pausar, reanudar, detener);
  *  - graba el video por su cuenta y, al detener, lo manda a la PC.
  * El audio definitivo lo graba la PC con su micrófono; el del teléfono es solo la referencia para sincronizar.
  * Durante una pausa el teléfono sigue grabando (igual que la página): la PC recorta esos intervalos.
+ * Si se corta la conexión, intenta reconectar sola; si no puede mientras grababa, guarda el video en el teléfono.
  */
 class ModoPC(
+    private val ctx: Context,
     private val camara: CamaraRecorder,
     private val superficie: SurfaceView,
     private val carpeta: File,
@@ -36,9 +43,16 @@ class ModoPC(
         private set
     @Volatile var grabando = false
         private set
+    /** Último código HTTP que contestó la computadora (403 = no reconoce este teléfono). */
+    @Volatile var ultimoHttp = 0
+        private set
+    var alRespaldar: ((File) -> Unit)? = null
 
     private var base = ""
     private var codigo = ""
+    private var token = ""
+    private var via = "usb"
+    private var rttMs = 0.0
     private var hilo: Thread? = null
     @Volatile private var conexionOrden: HttpURLConnection? = null
     private var lista: List<CamaraRecorder.Info> = emptyList()
@@ -51,30 +65,25 @@ class ModoPC(
 
     // ------------------------------------------------------------------ conexión
 
-    fun conectar(host: String, puerto: Int, claveWifi: String, alTerminar: (Boolean, String) -> Unit) {
+    /** medio: "usb" o "wifi". Con Wi-Fi se manda la llave de confianza (token) o, en el modo manual, el código de 6 números. */
+    fun conectar(host: String, puerto: Int, medio: String, claveWifi: String, llave: String, alTerminar: (Boolean, String) -> Unit) {
         desconectar()
         base = "http://$host:$puerto"
+        via = medio
         codigo = claveWifi
+        token = llave
         activo = true
+        ultimoHttp = 0
         val nuevo = Thread {
-            try {
-                val c = abrir("/hola", "GET", 6000)
-                val respuesta = c.responseCode
-                if (respuesta == 403) {
-                    activo = false
-                    alTerminar(false, "El código no es correcto. Mira el código que muestra la computadora.")
-                    return@Thread
-                }
-                if (respuesta != 200) {
-                    activo = false
-                    alTerminar(false, "La computadora respondió con un error ($respuesta).")
-                    return@Thread
-                }
-                c.inputStream.close()
-                c.disconnect()
-            } catch (e: Exception) {
+            if (medio == "wifi" && Red.wifi(ctx) == null) {
                 activo = false
-                alTerminar(false, "No pude conectar con la computadora. Revisa el cable o la red, y que JorCam esté abierto en la PC.")
+                alTerminar(false, "El teléfono no está conectado a una red Wi-Fi. Conéctalo a la misma red que la computadora.")
+                return@Thread
+            }
+            val fallo = probar()
+            if (fallo != null) {
+                activo = false
+                alTerminar(false, fallo)
                 return@Thread
             }
             lista = try { camara.listar() } catch (e: Exception) { emptyList() }
@@ -85,13 +94,9 @@ class ModoPC(
             }
             conectado = true
             alCambiarEstado(true)
+            alTerminar(true, "Conectado a la computadora ${if (medio == "wifi") "por Wi-Fi" else "por cable USB"}. Latencia: ${rttMs.toInt()} milisegundos. Ahora la controlas desde la PC.")
+            enviarCamaras()
             Thread { bucleVista() }.start()
-            alTerminar(true, "Conectado a la computadora. Ahora la controlas desde la PC.")
-            val camaras = JSONArray()
-            for (c in lista) {
-                camaras.put(JSONObject().put("etiqueta", etiqueta(c)).put("ancho", c.ancho).put("alto", c.alto).put("fps", 30))
-            }
-            evento(JSONObject().put("tipo", "camaras").put("lista", camaras))
             bucle()
         }
         nuevo.name = "jorcam-pc"
@@ -113,21 +118,102 @@ class ModoPC(
         if (estabaConectado) alCambiarEstado(false)
     }
 
+    /** Se perdió la conexión para siempre: si estaba grabando, el video no se pierde, se guarda en el teléfono. */
     private fun perder(mensaje: String) {
         if (!activo) return
+        var respaldo: File? = null
+        if (grabando) {
+            grabando = false
+            respaldo = try { camara.detener() } catch (e: Exception) { null }
+        }
         decir(mensaje)
-        desconectar()
+        activo = false
+        conectado = false
+        try { conexionOrden?.disconnect() } catch (e: Exception) { }
+        hilo = null
+        alCambiarEstado(false)
+        if (respaldo != null) alRespaldar?.invoke(respaldo)
+    }
+
+    // ------------------------------------------------------------------ diagnóstico y prueba de la conexión
+
+    private fun diagnosticarHttp(codigoHttp: Int): String = when (codigoHttp) {
+        403 -> if (token.isNotEmpty()) {
+            "La computadora ya no reconoce este teléfono. Vuelve a pulsar Buscar mi computadora por Wi-Fi para pedir permiso otra vez."
+        } else {
+            "El código no es correcto. Mira el código que muestra la computadora."
+        }
+        else -> "La computadora respondió con un error ($codigoHttp)."
+    }
+
+    private fun diagnosticar(e: Exception): String = when {
+        e is SocketTimeoutException -> if (via == "wifi") {
+            "La computadora no responde. Casi siempre es el firewall de Windows: en el panel de JorCam pulsa Abrir el firewall para el Wi-Fi. " +
+                "Revisa también que los dos estén en la misma red Wi-Fi y que no sea una red de invitados."
+        } else {
+            "La computadora no responde por el cable. Revisa que JorCam esté abierto en la PC."
+        }
+        e is ConnectException -> if (via == "wifi") {
+            "La computadora rechazó la conexión. Revisa que en JorCam esté activada la conexión por Wi-Fi."
+        } else {
+            "No hay conexión por el cable. Revisa que el cable esté conectado, que la depuración USB esté activada y que JorCam esté abierto " +
+                "en la PC con la opción Con la app JorCam para Android. Si falta algo, toca Ayuda para activar la depuración USB."
+        }
+        e is UnknownHostException -> "No encuentro esa dirección. Revísala."
+        else -> "No pude conectar con la computadora (${e.javaClass.simpleName})."
+    }
+
+    /** Prueba la conexión tres veces (y mide la latencia). Devuelve null si todo va bien, o el motivo del fallo. */
+    private fun probar(): String? {
+        val tiempos = ArrayList<Double>()
+        for (i in 0 until 3) {
+            val inicio = SystemClock.elapsedRealtimeNanos()
+            try {
+                val c = abrir("/hola", "GET", 6000)
+                val respuesta = c.responseCode
+                ultimoHttp = respuesta
+                if (respuesta != 200) {
+                    c.disconnect()
+                    return diagnosticarHttp(respuesta)
+                }
+                c.inputStream.use { it.readBytes() }
+                c.disconnect()
+            } catch (e: Exception) {
+                return diagnosticar(e)
+            }
+            tiempos.add((SystemClock.elapsedRealtimeNanos() - inicio) / 1_000_000.0)
+        }
+        tiempos.sort()
+        rttMs = tiempos[1]
+        return null
+    }
+
+    private fun enviarCamaras() {
+        val camaras = JSONArray()
+        for (c in lista) {
+            camaras.put(JSONObject().put("etiqueta", etiqueta(c)).put("ancho", c.ancho).put("alto", c.alto).put("fps", 30))
+        }
+        evento(
+            JSONObject().put("tipo", "camaras").put("lista", camaras)
+                .put("via", via).put("nombre", Build.MODEL).put("rtt", rttMs)
+        )
     }
 
     // ------------------------------------------------------------------ red
 
     private fun abrir(ruta: String, metodo: String, lectura: Int): HttpURLConnection {
-        val c = URL(base + ruta).openConnection() as HttpURLConnection
+        val url = URL(base + ruta)
+        val red = if (via == "wifi") Red.wifi(ctx) else null // atado al Wi-Fi aunque los datos móviles estén encendidos
+        val c = (if (red != null) red.openConnection(url) else url.openConnection()) as HttpURLConnection
         c.requestMethod = metodo
         c.connectTimeout = 6000
         c.readTimeout = lectura
         c.useCaches = false
-        if (codigo.isNotEmpty()) c.setRequestProperty("X-JorCam-Codigo", codigo)
+        if (token.isNotEmpty()) {
+            c.setRequestProperty("X-JorCam-Token", token)
+        } else if (codigo.isNotEmpty()) {
+            c.setRequestProperty("X-JorCam-Codigo", codigo)
+        }
         return c
     }
 
@@ -184,8 +270,11 @@ class ModoPC(
             if (orden == null) {
                 fallos++
                 if (fallos >= 4) {
-                    perder("Se perdió la conexión con la computadora.")
-                    break
+                    if (!reconectar()) {
+                        perder("No se pudo recuperar la conexión con la computadora.")
+                        break
+                    }
+                    fallos = 0
                 }
                 try { Thread.sleep(1000) } catch (e: InterruptedException) { break }
                 continue
@@ -197,6 +286,23 @@ class ModoPC(
                 evento(JSONObject().put("tipo", "error").put("mensaje", "Teléfono: ${e.message}"))
             }
         }
+    }
+
+    /** Intenta recuperar la conexión durante un minuto. Si estaba grabando, la grabación sigue mientras tanto. */
+    private fun reconectar(): Boolean {
+        decir("Se perdió la conexión con la computadora. Intentando reconectar.")
+        for (intento in 1..20) {
+            if (!activo) return false
+            try { Thread.sleep(3000) } catch (e: InterruptedException) { return false }
+            if (probar() == null) {
+                decir("Conexión recuperada.")
+                enviarCamaras()
+                return true
+            }
+            if (ultimoHttp == 403) return false // la computadora ya no reconoce este teléfono: no tiene sentido seguir
+            if (intento % 5 == 0) decir("Sigo intentando reconectar. Intento $intento de 20.")
+        }
+        return false
     }
 
     private fun segundos(): Double = (SystemClock.elapsedRealtime() - inicioMs) / 1000.0
@@ -238,7 +344,12 @@ class ModoPC(
     private fun enviarGrabacion(archivo: File?, duracion: Double, descartar: Boolean) {
         if (archivo != null && !descartar) {
             decir("Enviando el video a la computadora.")
-            if (!subirVideo(archivo)) decir("No se pudo enviar el video completo a la computadora.")
+            if (!subirVideo(archivo)) {
+                decir("No se pudo enviar el video completo a la computadora. Se guarda una copia en tu teléfono.")
+                alRespaldar?.invoke(archivo)
+                evento(JSONObject().put("tipo", "detenido").put("duracion", duracion).put("fps_vista", 0.0))
+                return
+            }
         }
         archivo?.delete()
         evento(JSONObject().put("tipo", "detenido").put("duracion", duracion).put("fps_vista", 0.0))

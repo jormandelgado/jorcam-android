@@ -137,3 +137,19 @@ el Release también lo es; para descargas públicas usa tu repositorio público 
 3. Pruebas con la PC por USB: (a) al grabar, la app debe decir "Grabando en HEVC" (o "en H.264" si el teléfono no tiene HEVC; dime cuál); (b) la imagen del teléfono en la PC debe verse **derecha y bien proporcionada** en la columna vertical, sin tocar nada;
    (c) graba **1 minuto hablando de frente** y anota cuánto pesa el video final de la PC en cada calidad (Liviana, Equilibrada y Alta), y si notas diferencia de nitidez;
    (d) comprueba que los cuadros por segundo siguen fluidos y que el teléfono no se calienta más de la cuenta.
+
+## 19. Compilación F: conexión estable (con JorCam PC 1.0.5)
+**Instalar**
+1. Descomprime `jorcam-android-F-cambios.zip` encima de tu carpeta (acepta reemplazar). Cambia código, diseño, textos, el manifiesto y las guías; no toca el Gradle.
+2. `cd "$env:USERPROFILE\Documents\Proyecto JorCam\jorcam-android"` y luego `git add .` , `git commit -m "F: conexion estable y guia USB"` , `git push`. Instala el APK nuevo.
+3. En la PC, copia `jorcam.py`, `jorcam.iss`, `construir_jorcam.ps1` **y el archivo nuevo `abrir_firewall.ps1`** a `construccion` y reconstruye (ver GUIA_LANZAMIENTO.md, sección 12).
+**Pruebas por Wi-Fi** (el teléfono con el Wi-Fi encendido, en la misma red que la PC)
+4. En el panel de la PC: "Activar conexión por Wi-Fi". En el teléfono: "Conectar con la computadora" -> "Buscar mi computadora por Wi-Fi".
+5. La PC anuncia "El teléfono ... quiere conectarse por Wi-Fi": pulsa **Alt 0** (o el botón Aceptar teléfono). El teléfono debe decir "Permiso concedido" y "Conectado a la computadora por Wi-Fi. Latencia: N milisegundos".
+6. Cierra y vuelve a abrir la app y repite el paso 4: esta vez debe conectarse **sin pedir permiso**.
+7. **Si no encuentra la computadora** (lo más probable es el firewall): en el panel de la PC pulsa "Abrir el firewall para el Wi-Fi", acepta el permiso de administrador y repite. Si sigue sin funcionar, prueba **con los datos móviles apagados** y cuéntame qué cambia: eso confirma o descarta la otra causa que corregí.
+**Pruebas por cable**
+8. Con la depuración USB **apagada**, toca "Conectar por cable USB": debe abrirse la guía paso a paso. Sigue los pasos; al volver a la app debe anunciar solo el siguiente paso.
+9. Con la depuración activada y el cable, "Conectar por cable USB" debe decir la latencia. Anótala.
+**Cortes de conexión**
+10. Con la conexión activa, apaga y enciende el Wi-Fi del teléfono: debe anunciar "Se perdió la conexión", intentar reconectar y decir "Conexión recuperada".

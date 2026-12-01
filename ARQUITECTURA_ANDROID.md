@@ -75,6 +75,17 @@ Funciona junto con **JorCam 1.0.4 de PC**.
 - **Vista previa ya derecha:** la app pide el fotograma con la forma vertical de la pantalla (540 de ancho) y manda "giro 0"; la PC no tiene que girarlo.
 - Cambios: CamaraRecorder.kt (perfil de calidad), ModoPC.kt y MainActivity.kt (una línea). No cambia el Gradle.
 
+## Compilación F (esta entrega): conexión estable y guía de depuración USB
+Funciona junto con **JorCam 1.0.5 de PC**.
+- **Wi-Fi:** las conexiones se atan a la red Wi-Fi del teléfono (antes iban por la red "por defecto": si el router no tenía internet y los datos móviles estaban encendidos, Android las mandaba por los datos y no llegaban a la computadora). Es la causa más probable del fallo, pero **no está confirmada**; la otra causa probable es el firewall de Windows.
+- **Búsqueda automática:** el botón "Buscar mi computadora por Wi-Fi" encuentra la PC sin escribir dirección ni código. La primera vez la PC pide permiso (Alt 0 o botón Aceptar teléfono); la app recibe una llave que guarda, y las siguientes veces se conecta sola. La escritura manual de dirección y código sigue existiendo en "avanzado".
+- **Diagnóstico claro:** cada fallo explica la causa probable y qué hacer (firewall, misma red, red de invitados, cable, depuración USB, código).
+- **Reconexión automática:** si se corta, reintenta durante un minuto y lo anuncia. Si no vuelve mientras grababa, el video **se guarda en tu teléfono** (Películas, JorCam) en vez de perderse.
+- **Latencia:** se mide y se anuncia ("Latencia: 4 milisegundos"); la PC también la muestra.
+- **Guía de depuración USB:** al tocar "Conectar por cable USB" con la depuración apagada, aparece una guía en tres pasos con botones a los ajustes de Android; al volver, verifica sola y anuncia el siguiente paso.
+- Módulos nuevos: Red.kt, GuiaUSB.kt; ModoPC.kt reescrito (conserva todo lo anterior); cambios en MainActivity.kt, Ajustes.kt, el diseño, los textos y el manifiesto (permiso para ver las redes).
+- **Cable:** ya iba por el túnel `adb reverse` (muy rápido). No hay una mejora de velocidad que prometer: lo nuevo es medir y mostrar la latencia.
+
 ## Límites y riesgos
 1. No está compilada ni probada en un teléfono. Esperar errores en la primera compilación.
 2. El Moto E40 es de gama baja: procesar 20 minutos puede ser lento y calentar el teléfono.

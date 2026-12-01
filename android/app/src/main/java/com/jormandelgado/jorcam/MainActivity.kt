@@ -7,6 +7,7 @@ import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -86,6 +87,16 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private lateinit var btnPCWifi: Button
     private lateinit var btnPCDesconectar: Button
     private lateinit var pc: ModoPC
+    private lateinit var btnPCBuscar: Button
+    private lateinit var btnPCAyudaUsb: Button
+    private lateinit var btnPCAvanzado: Button
+    private lateinit var grupoManualPC: View
+    private lateinit var guiaUSB: GuiaUSB
+    private val atrasGuia = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            guiaUSB.cerrar()
+        }
+    }
     private lateinit var spinnerMic: Spinner
     private lateinit var spinnerSens: Spinner
     private lateinit var spinnerAntes: Spinner
@@ -165,6 +176,10 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         btnPCUsb = findViewById(R.id.btnPCUsb)
         btnPCWifi = findViewById(R.id.btnPCWifi)
         btnPCDesconectar = findViewById(R.id.btnPCDesconectar)
+        btnPCBuscar = findViewById(R.id.btnPCBuscar)
+        btnPCAyudaUsb = findViewById(R.id.btnPCAyudaUsb)
+        btnPCAvanzado = findViewById(R.id.btnPCAvanzado)
+        grupoManualPC = findViewById(R.id.grupoManualPC)
         spinnerMic = findViewById(R.id.spinnerMic)
         spinnerSens = findViewById(R.id.spinnerSens)
         spinnerAntes = findViewById(R.id.spinnerAntes)
@@ -198,8 +213,28 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         onBackPressedDispatcher.addCallback(this, atrasRevision)
         btnModoDirecto.setOnClickListener { elegirModo(1) }
         btnModoPC.setOnClickListener { elegirModo(2) }
-        pc = ModoPC(camara, superficie, cacheDir, { texto -> decir(texto) }, { conectado -> runOnUiThread { alCambiarPC(conectado) } })
-        btnPCUsb.setOnClickListener { conectarPC("127.0.0.1", 8765, "") }
+        pc = ModoPC(this, camara, superficie, cacheDir, { texto -> decir(texto) }, { conectado -> runOnUiThread { alCambiarPC(conectado) } })
+        pc.alRespaldar = { archivo ->
+            ejecutor.execute {
+                val uri = Almacen.guardarVideo(this, Uri.fromFile(archivo), "JorCam_respaldo_${marca()}.mp4")
+                archivo.delete()
+                decir(if (uri != null) "El video no se perdió: se guardó en tu teléfono, en Películas, carpeta JorCam." else "No se pudo guardar el respaldo del video.")
+            }
+        }
+        guiaUSB = GuiaUSB(this) { texto -> decir(texto) }
+        guiaUSB.alCambiarAbierta = { abierta -> atrasGuia.isEnabled = abierta }
+        guiaUSB.alConectar = { conectarPC("127.0.0.1", 8765, "usb", "", "") }
+        onBackPressedDispatcher.addCallback(this, atrasGuia)
+        btnPCBuscar.setOnClickListener { buscarYConectar() }
+        btnPCUsb.setOnClickListener {
+            if (guiaUSB.depuracionActiva()) conectarPC("127.0.0.1", 8765, "usb", "", "") else guiaUSB.mostrar()
+        }
+        btnPCAyudaUsb.setOnClickListener { guiaUSB.mostrar() }
+        btnPCAvanzado.setOnClickListener {
+            val oculto = grupoManualPC.visibility == View.GONE
+            grupoManualPC.visibility = if (oculto) View.VISIBLE else View.GONE
+            decir(if (oculto) "Dirección manual visible. Escribe la dirección y el código que muestra la computadora." else "Dirección manual oculta.")
+        }
         btnPCWifi.setOnClickListener {
             val direccion = campoIP.text.toString().trim()
             val clave = campoCodigo.text.toString().trim()
@@ -208,7 +243,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
             } else {
                 ajustes.ipPC = direccion
                 val partes = direccion.split(":")
-                conectarPC(partes[0], partes.getOrNull(1)?.toIntOrNull() ?: 8766, clave)
+                conectarPC(partes[0], partes.getOrNull(1)?.toIntOrNull() ?: 8766, "wifi", clave, "")
             }
         }
         btnPCDesconectar.setOnClickListener { mostrarModo() }
@@ -234,6 +269,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         super.onResume()
         if (modo == 1 && superficieLista && tienePermisos() && fase == Fase.LISTO) iniciarCamara(camara.frontal)
         if (modo == 2 && superficieLista && pc.conectado) pc.reabrirCamara()
+        if (guiaUSB.abierta) guiaUSB.verificar() // al volver de los ajustes de Android, comprueba solo el paso
     }
 
     override fun onPause() {
@@ -464,6 +500,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     }
 
     private fun mostrarModo() {
+        if (guiaUSB.abierta) guiaUSB.cerrar()
         pc.desconectar()
         modo = 0
         camara.cerrar()
@@ -505,14 +542,63 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         }
     }
 
-    private fun conectarPC(host: String, puerto: Int, clave: String) {
+    private fun conectarPC(host: String, puerto: Int, medio: String, clave: String, llave: String) {
         decir("Conectando con la computadora.")
-        pc.conectar(host, puerto, clave) { _, mensaje ->
+        pc.conectar(host, puerto, medio, clave, llave) { ok, mensaje ->
             runOnUiThread {
                 decir(mensaje)
                 textoPC.text = mensaje
+                // si la computadora ya no reconoce la llave, la próxima vez se vuelve a pedir permiso
+                if (!ok && pc.ultimoHttp == 403 && llave.isNotEmpty()) ajustes.tokenPC = ""
             }
         }
+    }
+
+    /** Busca la computadora por la red; la primera vez pide permiso (se acepta en la PC) y después se conecta sola. */
+    private fun buscarYConectar() {
+        decir("Buscando tu computadora en la red Wi-Fi.")
+        ejecutor.execute {
+            if (Red.wifi(this) == null) {
+                decir("El teléfono no está conectado a una red Wi-Fi. Conéctalo a la misma red que la computadora.")
+                return@execute
+            }
+            val encontradas = Red.buscar(this)
+            if (encontradas.isEmpty()) {
+                decir(
+                    "No encontré ninguna computadora con JorCam. Revisa que en la PC esté activada la conexión por Wi-Fi y que los dos estén en la misma red. " +
+                        "Si sigue sin aparecer, en el panel de JorCam pulsa Abrir el firewall para el Wi-Fi. También puedes escribir la dirección a mano en la opción avanzada."
+                )
+                return@execute
+            }
+            val elegida = encontradas.firstOrNull { it.host == ajustes.ipPC } ?: encontradas[0]
+            decir(if (encontradas.size > 1) "Encontré ${encontradas.size} computadoras. Me conecto a ${elegida.nombre}." else "Encontré la computadora ${elegida.nombre}.")
+            val llave = ajustes.tokenPC
+            if (llave.isNotEmpty() && ajustes.nombrePC == elegida.nombre) {
+                ajustes.ipPC = elegida.host
+                runOnUiThread { conectarPC(elegida.host, elegida.puerto, "wifi", "", llave) }
+                return@execute
+            }
+            decir("Pidiendo permiso a la computadora. Acéptalo en la PC con Alt 0 o con el botón Aceptar teléfono.")
+            val (estado, resultado) = Red.emparejar(this, elegida.host, elegida.puerto, Build.MODEL)
+            if (estado == 200 && resultado.isNotEmpty()) {
+                ajustes.tokenPC = resultado
+                ajustes.nombrePC = elegida.nombre
+                ajustes.ipPC = elegida.host
+                decir("Permiso concedido.")
+                runOnUiThread { conectarPC(elegida.host, elegida.puerto, "wifi", "", resultado) }
+            } else {
+                decir(mensajeEmparejar(estado, resultado))
+            }
+        }
+    }
+
+    private fun mensajeEmparejar(estado: Int, detalle: String): String = when (estado) {
+        403 -> "La computadora no aceptó este teléfono."
+        408 -> "La computadora no recibió tu respuesta a tiempo. Acepta el teléfono en la PC con Alt 0 y vuelve a intentarlo."
+        409 -> "Ya hay otra solicitud pendiente en la computadora. Respóndela allá y vuelve a intentarlo."
+        429 -> "Demasiados intentos. Espera un minuto y vuelve a intentarlo."
+        -1 -> "La computadora no contestó. Revisa el firewall de Windows: en el panel de JorCam pulsa Abrir el firewall para el Wi-Fi."
+        else -> "No pude pedir permiso a la computadora ($detalle). Revisa que estén en la misma red."
     }
 
     private fun cerrarApp() {

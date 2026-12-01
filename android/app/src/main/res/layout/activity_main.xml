@@ -359,31 +359,42 @@
     </ScrollView>
 
     <!-- Conexión con la computadora: queda abajo y deja ver la cámara -->
-    <LinearLayout
+    <ScrollView
         android:id="@+id/pantallaPC"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
         android:accessibilityPaneTitle="Conectar con la computadora"
         android:background="#E6000000"
-        android:orientation="vertical"
-        android:padding="12dp"
         android:visibility="gone">
 
-        <TextView
-            android:id="@+id/textoPC"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/pc_titulo"
-            android:textColor="#FFFFFF"
-            android:textSize="18sp" />
-
         <LinearLayout
-            android:id="@+id/grupoConexionPC"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            android:padding="12dp">
 
+            <TextView
+                android:id="@+id/textoPC"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/pc_titulo"
+                android:textColor="#FFFFFF"
+                android:textSize="18sp" />
+
+            <LinearLayout
+                android:id="@+id/grupoConexionPC"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+            <Button
+                android:id="@+id/btnPCBuscar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="56dp"
+                android:text="@string/pc_buscar"
+                android:textSize="18sp" />
             <Button
                 android:id="@+id/btnPCUsb"
                 android:layout_width="match_parent"
@@ -391,70 +402,90 @@
                 android:minHeight="56dp"
                 android:text="@string/pc_usb"
                 android:textSize="18sp" />
-
-            <TextView
+            <Button
+                android:id="@+id/btnPCAyudaUsb"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:labelFor="@+id/campoIP"
-                android:paddingTop="8dp"
-                android:text="@string/pc_ip"
-                android:textColor="#FFFFFF"
-                android:textSize="16sp" />
-
-            <EditText
-                android:id="@+id/campoIP"
+                android:minHeight="56dp"
+                android:text="@string/pc_ayuda_usb"
+                android:textSize="18sp" />
+            <Button
+                android:id="@+id/btnPCAvanzado"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="#FFFFFF"
-                android:digits="0123456789.:"
-                android:importantForAutofill="no"
-                android:inputType="text"
-                android:minHeight="48dp"
-                android:padding="8dp"
-                android:textColor="#000000"
+                android:minHeight="56dp"
+                android:text="@string/pc_avanzado"
                 android:textSize="18sp" />
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:labelFor="@+id/campoCodigo"
-                android:paddingTop="8dp"
-                android:text="@string/pc_codigo"
-                android:textColor="#FFFFFF"
-                android:textSize="16sp" />
+                <LinearLayout
+                    android:id="@+id/grupoManualPC"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
 
-            <EditText
-                android:id="@+id/campoCodigo"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="#FFFFFF"
-                android:importantForAutofill="no"
-                android:inputType="number"
-                android:maxLength="6"
-                android:minHeight="48dp"
-                android:padding="8dp"
-                android:textColor="#000000"
-                android:textSize="18sp" />
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:labelFor="@+id/campoIP"
+                    android:paddingTop="8dp"
+                    android:text="@string/pc_ip"
+                    android:textColor="#FFFFFF"
+                    android:textSize="16sp" />
+                <EditText
+                    android:id="@+id/campoIP"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="#FFFFFF"
+                    android:importantForAutofill="no"
+                    android:minHeight="48dp"
+                    android:padding="8dp"
+                    android:textColor="#000000"
+                    android:textSize="18sp"
+                    android:digits="0123456789.:"
+                    android:inputType="text" />
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:labelFor="@+id/campoCodigo"
+                    android:paddingTop="8dp"
+                    android:text="@string/pc_codigo"
+                    android:textColor="#FFFFFF"
+                    android:textSize="16sp" />
+                <EditText
+                    android:id="@+id/campoCodigo"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="#FFFFFF"
+                    android:importantForAutofill="no"
+                    android:minHeight="48dp"
+                    android:padding="8dp"
+                    android:textColor="#000000"
+                    android:textSize="18sp"
+                    android:inputType="number"
+                    android:maxLength="6" />
+
+                    <Button
+                        android:id="@+id/btnPCWifi"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:minHeight="56dp"
+                        android:text="@string/pc_wifi"
+                        android:textSize="18sp" />
+                </LinearLayout>
+            </LinearLayout>
 
             <Button
-                android:id="@+id/btnPCWifi"
+                android:id="@+id/btnPCDesconectar"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:minHeight="56dp"
-                android:text="@string/pc_wifi"
+                android:text="@string/pc_desconectar"
                 android:textSize="18sp" />
         </LinearLayout>
-
-        <Button
-            android:id="@+id/btnPCDesconectar"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:minHeight="56dp"
-            android:text="@string/pc_desconectar"
-            android:textSize="18sp" />
-    </LinearLayout>
+    </ScrollView>
 
     <!-- Pantalla para elegir el modo de trabajo (al abrir la app) -->
     <LinearLayout
@@ -550,6 +581,69 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical" />
+        </ScrollView>
+    </LinearLayout>
+
+    <!-- Guía para activar el modo desarrollador y la depuración USB -->
+    <LinearLayout
+        android:id="@+id/pantallaGuiaUSB"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:accessibilityPaneTitle="Guía para activar la depuración USB"
+        android:background="#FF101010"
+        android:clickable="true"
+        android:focusable="true"
+        android:orientation="vertical"
+        android:padding="16dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/guiaTitulo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:accessibilityHeading="true"
+            android:text="@string/guia_titulo"
+            android:textColor="#FFFFFF"
+            android:textSize="22sp" />
+
+        <Button
+            android:id="@+id/btnGuiaAbrir"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:minHeight="56dp"
+            android:text="@string/guia_abrir"
+            android:textSize="18sp" />
+
+        <Button
+            android:id="@+id/btnGuiaConectar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="56dp"
+            android:text="@string/guia_conectar"
+            android:textSize="18sp"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/btnGuiaVolver"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="56dp"
+            android:text="@string/guia_volver"
+            android:textSize="18sp" />
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <TextView
+                android:id="@+id/guiaTexto"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="12dp"
+                android:textColor="#FFFFFF"
+                android:textSize="18sp" />
         </ScrollView>
     </LinearLayout>
 </FrameLayout>

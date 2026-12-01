@@ -30,3 +30,6 @@ Laptop: la imagen de la cámara en la ventana, en espejo. Teléfono: fotogramas 
 ## PC v1.0.4 y Android E (entregadas, pendientes de prueba)
 Visor vertical 9:16 para las dos cámaras sin botón de girar; video final con calidad constante (Alta, Equilibrada, Liviana) en vez de 14 Mbps fijos; el teléfono graba en HEVC para la PC si puede.
 Pendiente de decidir después de medir los pesos reales: pasar también el video FINAL de la PC a HEVC (hevc_qsv), que pesa menos pero es menos compatible; y quitar el ajuste avanzado de orientación de la vista previa cuando se confirme que la automática acierta.
+
+## Android F y PC 1.0.5: conexión estable (entregadas, pendientes de prueba)
+Búsqueda automática por Wi-Fi con permiso aceptado en la PC (después se conecta sola), conexiones atadas a la red Wi-Fi, diagnósticos claros, reconexión, respaldo del video si se pierde la conexión, latencia visible, guía de depuración USB. Las fases F2 a F5 (textos por tramos, editor, pantalla verde, texto a voz) están descritas en PLAN_FASES.md.

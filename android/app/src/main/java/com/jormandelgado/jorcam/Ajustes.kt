@@ -70,6 +70,14 @@ class Ajustes(contexto: Context) {
         get() = p.getString("ip_pc", "") ?: ""
         set(v) { p.edit().putString("ip_pc", v).apply() }
 
+    var tokenPC: String
+        get() = p.getString("token_pc", "") ?: ""
+        set(v) { p.edit().putString("token_pc", v).apply() }
+
+    var nombrePC: String
+        get() = p.getString("nombre_pc", "") ?: ""
+        set(v) { p.edit().putString("nombre_pc", v).apply() }
+
     var vozPropia: Boolean
         get() = p.getBoolean("voz_propia", false)
         set(v) { p.edit().putBoolean("voz_propia", v).apply() }

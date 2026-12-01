@@ -52,4 +52,11 @@
     <string name="pc_ip">Dirección de la computadora (por ejemplo 192.168.1.23)</string>
     <string name="pc_codigo">Código de 6 números que muestra la computadora</string>
     <string name="pc_desconectar">Desconectar y volver</string>
+    <string name="pc_buscar">Buscar mi computadora por Wi-Fi</string>
+    <string name="pc_ayuda_usb">Ayuda para activar la depuración USB</string>
+    <string name="pc_avanzado">Escribir la dirección a mano (avanzado)</string>
+    <string name="guia_titulo">Activar la depuración USB</string>
+    <string name="guia_abrir">Abrir ajustes</string>
+    <string name="guia_conectar">Conectar ahora</string>
+    <string name="guia_volver">Volver</string>
 </resources>
